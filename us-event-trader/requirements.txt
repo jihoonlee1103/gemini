@@ -1,0 +1,10 @@
+# 기본 패키지 (로컬 Ollama + 공식 API 수집 + KIS 모의투자)
+requests>=2.32.0
+python-dotenv>=1.0.1
+yfinance>=0.2.50
+
+# [선택] FinBERT 1차 필터 & 자체 매매 AI(LightGBM) 학습 시 집 PC(RTX 5070)에서 설치
+# torch
+# transformers>=4.48.0
+# lightgbm>=4.5.0
+# scikit-learn>=1.6.0

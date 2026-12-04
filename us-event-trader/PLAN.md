@@ -1,0 +1,86 @@
+# 미국 주식 Event-Driven 자체 AI 매매 시스템 설계서 (증권사 3부서 체계)
+
+## 1. 프로젝트 개요
+- **대상 시장**: 미국 주식 (NASDAQ / NYSE / AMEX)
+- **운영 구조**: 증권사처럼 **프론트오피스(봇) · 백오피스(자체 AI/리스크) · 관리자(나)** 3개 부서로 책임을 명확히 분리
+- **실행 환경**: 집 PC (**RTX 5070 12GB VRAM** + **500GB 전용 SSD**)
+- **핵심 원칙**:
+  1. **AI API 비용 0원**: 집 PC의 RTX 5070에서 돌아가는 **자체 로컬 AI (Ollama + FinBERT + 자체 학습 LightGBM)** 사용
+  2. **공식 데이터 소스만 사용**: SEC EDGAR(8-K) 및 Finnhub 등 합법적·공식 API 연동
+  3. **1개월 모의투자 선행 검증**: 한국투자증권(KIS) **해외주식 모의투자 서버(`KIS_MODE=paper`)**로 최소 1개월 검증
+
+---
+
+## 2. 증권사 3부서 아키텍처
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ 1. 프론트오피스 (src/front_office/) — 수집 · 알림 · 체결 봇           │
+│   - SEC EDGAR(8-K) + Finnhub 미국주식 속보 실시간 수집               │
+│   - 승인된 주문을 한국투자증권(KIS) 해외주식 모의투자 API로 체결     │
+│   - 텔레그램으로 속보 · 심사 결과 · 결재 요청 실시간 전송            │
+└──────────────────────────────────┬───────────────────────────────────┘
+                                   │ 원천 이벤트 전달
+                                   ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│ 2. 백오피스 (src/back_office/) — 자체제작 AI 분석 · 리스크 · 학습    │
+│   [AI 리서치팀] RTX 5070 로컬 Ollama(qwen2.5:14b) + FinBERT (무료)   │
+│   [리스크심사팀]                                                      │
+│     • 같은 종목 + 같은 이벤트 유형만 3시간 쿨다운 (재탕 기사 차단)    │
+│     • 다른 유형의 새 호재는 종목 최대 한도($1,000) 내 추가 매수 허용  │
+│     • 보유 종목에 대형 악재 발생 시 쿨다운 무시 즉시 청산(SELL) 권고  │
+│     • 일일 손실 한도 킬 스위치(-$200) / 일일 최대 주문 5회            │
+│   [데이터·학습팀] SQLite 원장 기록 + 1개월 데이터로 LightGBM 학습    │
+└──────────────────────────────────┬───────────────────────────────────┘
+                                   │ 매매 제안서 상정 (APPROVAL_MODE=manual)
+                                   ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│ 3. 관리자 (src/admin/) — 나 (최종 결재 · 감독 · 긴급정지 데스크)     │
+│   - 결재함 확인(pending) -> 승인(approve) 또는 반려(reject)          │
+│   - 긴급 킬 스위치(halt / resume)로 신규 매수 즉시 중단/재개         │
+│   - 전체 현황(status): 보유 노출, 오늘 주문 수, 킬 스위치 상태 점검   │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 3. 부서별 파일 구성
+
+| 부서 | 파일 | 역할 |
+| --- | --- | --- |
+| **프론트오피스** | `src/front_office/collectors/sec_edgar.py` | SEC EDGAR Form 8-K 실시간 공시 수집 (무료) |
+| **프론트오피스** | `src/front_office/collectors/finnhub_news.py` | Finnhub 미국주식 속보 뉴스 수집 (무료 티어) |
+| **프론트오피스** | `src/front_office/kis_paper.py` | 한국투자증권 해외주식 **모의투자 전용** 주문 클라이언트 |
+| **프론트오피스** | `src/front_office/telegram_bot.py` | 텔레그램 실시간 알림 및 결재 요청 발송 |
+| **프론트오피스** | `src/front_office/runner.py` | 수집 -> 백오피스 심사 -> 결재/체결 메인 실행 루프 |
+| **백오피스** | `src/back_office/analyzer/local_ollama.py` | RTX 5070 로컬 Ollama(`qwen2.5:14b`) JSON 분석 |
+| **백오피스** | `src/back_office/analyzer/finbert_scorer.py` | `ProsusAI/finbert` 초고속 1차 금융 감성 필터 |
+| **백오피스** | `src/back_office/analyzer/router.py` | `ollama` / `hybrid` / `finbert` / `gemini` / `rule` 전환 |
+| **백오피스** | `src/back_office/risk_manager.py` | 이벤트별 쿨다운, 종목 최대 한도, 악재 즉시 청산, 킬 스위치 |
+| **백오피스** | `src/back_office/db.py` | SQLite 원장 (이벤트·분석·주문·결재함·긴급정지·수익률) |
+| **백오피스** | `src/back_office/ml/outcome_tracker.py` | 이벤트 이후 `+5분/+1시간/+1일` 주가 수익률 자동 기록 |
+| **백오피스** | `src/back_office/ml/train_model.py` | 누적 데이터(`event_outcomes`)로 자체 LightGBM 모델 학습 |
+| **관리자 (나)** | `src/admin/console.py` | `status` / `pending` / `approve` / `reject` / `halt` / `resume` |
+
+---
+
+## 4. 업그레이드된 핵심 리스크 규칙 (백오피스 심사 기준)
+
+| 항목 | 기본값 | 동작 방식 |
+| --- | --- | --- |
+| `APPROVAL_MODE` | `manual` | `manual`(관리자 승인 후 체결) ↔ `auto`(심사 통과 시 자동 체결) |
+| `TICKER_COOLDOWN_MINUTES` | `180` | **같은 종목 + 같은 이벤트 유형**만 3시간 쿨다운 (재탕 기사 차단) |
+| `MAX_ORDER_USD` | `500` | 1회 진입 금액 `$500` |
+| `MAX_TICKER_EXPOSURE_USD` | `1000` | **다른 유형의 새 호재**가 이어 나오면 종목당 최대 `$1,000`까지 추가 진입 허용 |
+| `SELL_BAD_NEWS_*` | `8점 / -0.6` | 보유 중인 종목에 대형 악재가 터지면 **쿨다운·HALT 무시하고 즉시 청산(`SELL`)** 권고 |
+| `MAX_DAILY_ORDERS` | `5` | 1일 최대 주문 횟수 제한 |
+| `DAILY_LOSS_LIMIT_USD` | `200` | 일일 손실 `-$200` 도달 시 당일 신규 매수 자동 중단 |
+| `KIS_MODE` | `paper` | 한국투자증권 모의투자 서버 고정 (실전 오주문 원천 차단) |
+
+---
+
+## 5. 4단계 개발 로드맵
+1. **Phase 1 (1주차 — 알림 & 결재 검증)**: RTX 5070 Ollama + Finnhub + SEC 8-K + 텔레그램 연결 후 `APPROVAL_MODE=manual`, `DRY_RUN=true`로 품질 확인
+2. **Phase 2 (2주차 — 수익률 추적 DB)**: `outcome_tracker.py`로 이벤트 발생 후 `+5분 / +1시간 / +1일` 주가 반응 자동 기록 및 유형별 승률 집계
+3. **Phase 3 (3~6주차 — 1개월 모의투자)**: `DRY_RUN=false` 전환 후 한국투자증권 모의투자 계좌에서 1개월 모니터링 (초반 `manual` 결재 → 익숙해지면 `auto`)
+4. **Phase 4 (1개월 이후 — 자체 AI 학습)**: 누적된 `event_outcomes`로 `python -m src.back_office.ml.train_model` 실행해 나만의 LightGBM 승률 예측 모델 학습
