@@ -5,13 +5,13 @@ import hashlib
 
 @dataclass(frozen=True)
 class EventItem:
-    source: str          # 예: "sec_edgar", "finnhub", "demo"
-    external_id: str     # 소스별 고유 ID
-    ticker: str          # 미국 주식 티커
-    headline: str        # 제목 / 공시명
-    summary: str         # 본문 요약
-    url: str             # 원문 링크
-    published_at: str    # ISO-8601 UTC 문자열
+    source: str
+    external_id: str
+    ticker: str
+    headline: str
+    summary: str
+    url: str
+    published_at: str
     collected_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
@@ -23,16 +23,46 @@ class EventItem:
 
 
 @dataclass(frozen=True)
+class TickerImpact:
+    ticker: str
+    company_name: str
+    is_listed: bool
+    event_type: str
+    sentiment: float
+    impact_score: int
+    direction: str
+    reason_ko: str
+
+
+@dataclass(frozen=True)
 class AnalysisResult:
     event_dedup_key: str
     ticker: str
-    event_type: str      # earnings, fda, contract, mna, offering, lawsuit, macro, other
-    sentiment: float     # -1.0 (강한 악재) ~ +1.0 (강한 호재)
-    impact_score: int    # 1 ~ 10
-    confidence: float    # 0.0 ~ 1.0
-    summary_ko: str      # 한국어 핵심 요약
+    event_type: str
+    sentiment: float
+    impact_score: int
+    confidence: float
+    summary_ko: str
     model_name: str
+    impacts: tuple[TickerImpact, ...] = field(default_factory=tuple)
+    macro_regime_signal: str = "NEUTRAL"
     analyzed_at: str = field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
+
+
+@dataclass(frozen=True)
+class MacroIndicator:
+    series_id: str
+    name_ko: str
+    category: str
+    value: float
+    prev_value: float | None
+    estimate: float | None
+    unit: str
+    observation_date: str
+    source: str
+    collected_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
 
@@ -40,7 +70,7 @@ class AnalysisResult:
 @dataclass(frozen=True)
 class TradeDecision:
     should_trade: bool
-    action: str          # "BUY", "SELL", "HOLD", "SKIP"
+    action: str
     ticker: str
     order_usd: float
     reason: str
@@ -49,9 +79,9 @@ class TradeDecision:
 
 @dataclass(frozen=True)
 class OrderResult:
-    status: str          # "DRY_RUN", "SUBMITTED", "FAILED"
+    status: str
     ticker: str
-    side: str            # "BUY" | "SELL"
+    side: str
     quantity: int
     price_usd: float
     order_no: str

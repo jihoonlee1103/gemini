@@ -60,7 +60,8 @@ OLLAMA_MODEL=qwen2.5:14b
 
 # 무료 공식 데이터 & 알림
 SEC_USER_AGENT=MyName myemail@example.com
-FINNHUB_API_KEY=<Finnhub 무료 키>
+FINNHUB_API_KEY=<Finnhub 무료 키 (기업 뉴스 + S&P Global PMI 경제 캘린더)>
+FRED_API_KEY=<미국 연준 FRED 무료 키 (https://fred.stlouisfed.org - 금리/실업급여/CPI/PCE/주택판매)>
 TELEGRAM_BOT_TOKEN=<텔레그램 봇 토큰>
 TELEGRAM_CHAT_ID=<내 텔레그램 Chat ID>
 
@@ -123,5 +124,5 @@ python -m src.admin.console resume           # 재개
 > `PLAN.md`와 `HOME_TRAINING_GUIDE.md`를 먼저 읽어줘.
 > 내 집 PC는 RTX 5070 + 500GB SSD 환경이야.
 > 1) Ollama(`qwen2.5:14b`) 연결 상태와 RTX 5070 CUDA 환경을 점검해 주고,
-> 2) SEC 8-K + Finnhub 실제 수집 1회 테스트(`--once`)를 진행한 뒤,
+> 2) SEC 8-K + Finnhub + FRED 미국 거시지표 실제 수집 1회 테스트(`--once`)를 진행한 뒤,
 > 3) `outcome_tracker.py`가 주기적으로 자동 실행되고 학습된 `event_win_classifier.pkl` 모델 점수를 `risk_manager.py` 심사에 반영하도록 다음 단계 개발을 이어가자.

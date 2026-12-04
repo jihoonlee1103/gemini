@@ -27,42 +27,38 @@ def _env_bool(name: str, default: bool) -> bool:
 
 @dataclass(frozen=True)
 class Settings:
-    # 실행 및 관리자 승인 모드
     dry_run: bool = True
-    approval_mode: str = "manual"  # "manual"(관리자 결재 후 주문) | "auto"(백오피스 통과 시 자동 주문)
+    approval_mode: str = "manual"
     poll_interval_seconds: int = 60
 
-    # 프론트오피스: 공식 데이터 소스
     sec_user_agent: str = "USEventTrader contact@example.com"
     finnhub_api_key: str = ""
+    fred_api_key: str = ""
 
-    # 백오피스: 자체 로컬 AI 두뇌 (RTX 5070, API 비용 0원)
     ai_backend: str = "ollama"
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:14b"
     finbert_model: str = "ProsusAI/finbert"
     hybrid_finbert_threshold: float = 0.45
 
-    # (선택) Gemini API
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
 
-    # 프론트오피스: 텔레그램 알림
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
 
-    # 프론트오피스: 한국투자증권(KIS) 해외주식 모의투자
     kis_mode: str = "paper"
     kis_app_key: str = ""
     kis_app_secret: str = ""
     kis_account_no: str = ""
     kis_account_prdt_cd: str = "01"
 
-    # 백오피스: 리스크 심사 규칙
     min_impact_score: int = 8
     min_sentiment_score: float = 0.6
     sell_bad_news_impact: int = 8
     sell_bad_news_sentiment: float = -0.6
+    risk_off_size_multiplier: float = 0.5
+    risk_off_extra_impact: int = 1
     max_order_usd: float = 500.0
     max_ticker_exposure_usd: float = 1000.0
     max_daily_orders: int = 5
@@ -85,6 +81,7 @@ class Settings:
             poll_interval_seconds=int(os.getenv("POLL_INTERVAL_SECONDS", "60")),
             sec_user_agent=os.getenv("SEC_USER_AGENT", "USEventTrader contact@example.com"),
             finnhub_api_key=os.getenv("FINNHUB_API_KEY", "").strip(),
+            fred_api_key=os.getenv("FRED_API_KEY", "").strip(),
             ai_backend=os.getenv("AI_BACKEND", "ollama").strip().lower(),
             ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip(),
             ollama_model=os.getenv("OLLAMA_MODEL", "qwen2.5:14b").strip(),
@@ -103,6 +100,8 @@ class Settings:
             min_sentiment_score=float(os.getenv("MIN_SENTIMENT_SCORE", "0.6")),
             sell_bad_news_impact=int(os.getenv("SELL_BAD_NEWS_IMPACT", "8")),
             sell_bad_news_sentiment=float(os.getenv("SELL_BAD_NEWS_SENTIMENT", "-0.6")),
+            risk_off_size_multiplier=float(os.getenv("RISK_OFF_SIZE_MULTIPLIER", "0.5")),
+            risk_off_extra_impact=int(os.getenv("RISK_OFF_EXTRA_IMPACT", "1")),
             max_order_usd=float(os.getenv("MAX_ORDER_USD", "500")),
             max_ticker_exposure_usd=float(os.getenv("MAX_TICKER_EXPOSURE_USD", "1000")),
             max_daily_orders=int(os.getenv("MAX_DAILY_ORDERS", "5")),

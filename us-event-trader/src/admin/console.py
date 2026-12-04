@@ -66,14 +66,21 @@ def print_status(settings: Settings, store: EventStore) -> None:
     exposures = store.get_active_exposures()
     today_orders = store.count_today_orders()
     today_pnl = store.get_today_realized_pnl()
+    macro_regime, macro_note = store.get_macro_regime()
+    macro_inds = store.get_latest_macro_indicators()
 
     print("=== [관리자 데스크 현황] ===")
     print(f"- 실행 모드     : APPROVAL={settings.approval_mode} | DRY_RUN={settings.dry_run} | KIS={settings.kis_mode}")
     print(f"- AI 두뇌       : {settings.ai_backend} ({settings.ollama_model})")
+    print(f"- 미국 매크로   : {macro_regime} ({macro_note})")
     print(f"- 긴급정지(HALT): {'ON (매수 중단됨)' if halted else 'OFF (정상 운영)'}")
     print(f"- 오늘 주문 수  : {today_orders} / {settings.max_daily_orders}")
     print(f"- 오늘 실현손익 : ${today_pnl:+.2f} (킬 스위치 한도: -${settings.daily_loss_limit_usd:.0f})")
     print(f"- 승인 대기 건수: {len(pending)}건")
+    if macro_inds:
+        print("- 최신 미국 거시지표:")
+        for ind in macro_inds[:6]:
+            print(f"    * {ind.name_ko}: {ind.value}{ind.unit} (기준일 {ind.observation_date})")
     if exposures:
         print("- 종목별 모의 보유 노출:")
         for row in exposures:

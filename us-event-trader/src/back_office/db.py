@@ -1,4 +1,4 @@
-"""백오피스 SQLite 원장 (이벤트 · AI 분석 · 모의주문 · 관리자 결재함 · 시스템 상태)."""
+"""백오피스 SQLite 원장 (이벤트 · AI 분석 · 모의주문 · 관리자 결재함 · 시스템 상태 · 매크로 지표)."""
 
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -6,7 +6,7 @@ from pathlib import Path
 import sqlite3
 from typing import Iterator
 
-from src.models import AnalysisResult, EventItem, OrderResult, TradeDecision
+from src.models import AnalysisResult, EventItem, MacroIndicator, OrderResult, TradeDecision
 
 
 class EventStore:
@@ -106,6 +106,19 @@ class EventStore:
                     label_up INTEGER,
                     recorded_at TEXT NOT NULL,
                     FOREIGN KEY (event_dedup_key) REFERENCES events(dedup_key)
+                );
+
+                CREATE TABLE IF NOT EXISTS macro_snapshots (
+                    series_id TEXT PRIMARY KEY,
+                    name_ko TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    value REAL NOT NULL,
+                    prev_value REAL,
+                    estimate REAL,
+                    unit TEXT,
+                    observation_date TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    collected_at TEXT NOT NULL
                 );
                 """
             )
@@ -347,6 +360,91 @@ class EventStore:
                 """,
                 ("1" if halted else "0", now),
             )
+
+    def save_macro_indicator(self, ind: MacroIndicator) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO macro_snapshots
+                (series_id, name_ko, category, value, prev_value, estimate, unit, observation_date, source, collected_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(series_id) DO UPDATE SET
+                    name_ko = excluded.name_ko,
+                    category = excluded.category,
+                    value = excluded.value,
+                    prev_value = excluded.prev_value,
+                    estimate = excluded.estimate,
+                    unit = excluded.unit,
+                    observation_date = excluded.observation_date,
+                    source = excluded.source,
+                    collected_at = excluded.collected_at
+                """,
+                (
+                    ind.series_id,
+                    ind.name_ko,
+                    ind.category,
+                    ind.value,
+                    ind.prev_value,
+                    ind.estimate,
+                    ind.unit,
+                    ind.observation_date,
+                    ind.source,
+                    ind.collected_at,
+                ),
+            )
+
+    def get_latest_macro_indicators(self) -> list[MacroIndicator]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM macro_snapshots ORDER BY category ASC, series_id ASC"
+            ).fetchall()
+            return [
+                MacroIndicator(
+                    series_id=r["series_id"],
+                    name_ko=r["name_ko"],
+                    category=r["category"],
+                    value=float(r["value"]),
+                    prev_value=float(r["prev_value"]) if r["prev_value"] is not None else None,
+                    estimate=float(r["estimate"]) if r["estimate"] is not None else None,
+                    unit=str(r["unit"] or ""),
+                    observation_date=str(r["observation_date"]),
+                    source=str(r["source"]),
+                    collected_at=str(r["collected_at"]),
+                )
+                for r in rows
+            ]
+
+    def set_macro_regime(self, regime: str, note: str = "") -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO system_state (key, value, updated_at)
+                VALUES ('macro_regime', ?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                """,
+                (regime.upper(), now),
+            )
+            conn.execute(
+                """
+                INSERT INTO system_state (key, value, updated_at)
+                VALUES ('macro_regime_note', ?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                """,
+                (note, now),
+            )
+
+    def get_macro_regime(self) -> tuple[str, str]:
+        with self._connect() as conn:
+            r1 = conn.execute(
+                "SELECT value FROM system_state WHERE key = 'macro_regime'"
+            ).fetchone()
+            r2 = conn.execute(
+                "SELECT value FROM system_state WHERE key = 'macro_regime_note'"
+            ).fetchone()
+            regime = str(r1["value"]) if r1 else "NEUTRAL"
+            note = str(r2["value"]) if r2 else "기본 중립 상태"
+            return regime, note
 
     def get_active_exposures(self) -> list[dict]:
         with self._connect() as conn:
